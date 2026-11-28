@@ -313,25 +313,32 @@ export default function Home() {
   const stageRef = useRef<HTMLDivElement>(null);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("All");
   const [size, setSize] = useState<"All" | Size>("All");
-  // Static seed renders instantly; live DB products replace it once loaded.
-  const [products, setProducts] = useState<Product[]>(PRODUCTS);
+  // When Supabase is configured the DB is the single source of truth — even when
+  // it's empty (an empty shop shows an empty rack). The static seed is only a
+  // fallback for an unconfigured project or a failed fetch.
+  const configured = supabaseConfigured();
+  const [products, setProducts] = useState<Product[]>(configured ? [] : PRODUCTS);
+  const [loading, setLoading] = useState(configured);
 
-  // load live products from Supabase (falls back to the seed on any failure)
   useEffect(() => {
-    if (!supabaseConfigured()) return;
+    if (!configured) return;
     let active = true;
     const supabase = createClient();
     fetchProducts(supabase)
       .then((rows) => {
-        if (active && rows.length) setProducts(rows);
+        if (active) setProducts(rows); // use the DB result as-is, empty included
       })
       .catch((err) => {
         console.warn("[GLU] product fetch failed, showing seed:", err?.message ?? err);
+        if (active) setProducts(PRODUCTS);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
     return () => {
       active = false;
     };
-  }, []);
+  }, [configured]);
 
   // mouse parallax (depth + cursor glow)
   useEffect(() => {
@@ -503,9 +510,13 @@ export default function Home() {
             ))}
             <SizeFilter value={size} onChange={setSize} />
           </div>
-          {shown.length === 0 ? (
+          {loading ? (
+            <p className="glu-empty">Loading the collection…</p>
+          ) : shown.length === 0 ? (
             <p className="glu-empty">
-              {size === "All"
+              {products.length === 0
+                ? "New pieces are on their way — check back very soon. 🎀"
+                : size === "All"
                 ? "Nothing in this selection just yet. Try another category."
                 : `No pieces in size ${size} right now. Try another size or category.`}
             </p>

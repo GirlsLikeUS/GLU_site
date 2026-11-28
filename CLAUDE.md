@@ -100,6 +100,7 @@ girlslikeus/
 │   ├── schema.sql       # one-time setup: products table + storage bucket + GRANTs + RLS + 9-product seed
 │   ├── FIX-grants.sql   # tiny follow-up: grants table access to anon/authenticated (if schema predates the grant fix)
 │   ├── add-stock.sql    # migration: adds `stock` jsonb + widens category CHECK to the 5 categories (run on projects predating these)
+│   ├── reset-products.sql # PRE-LAUNCH: permanently empties products + photo storage for a clean start
 │   └── SETUP.md         # human step-by-step: create project, run schema, make admin user, copy keys
 ├── .env.local          # Supabase URL + anon key (GIT-IGNORED; also set these in Vercel)
 ├── public/
@@ -271,9 +272,12 @@ After any change, run `npm run build` to confirm it compiles, then update this f
   use but nothing reads products server-side yet.
 
 ### Data flow
-1. Homepage (`app/page.tsx`) renders the static seed, then `useEffect` → `fetchProducts()`
-   (`lib/products.ts`) pulls live rows, maps them with `rowToProduct()`, replaces state.
-   Any failure (not configured, network, grants) silently keeps the seed.
+1. Homepage (`app/page.tsx`): when Supabase is configured the DB is the single source of
+   truth — initial state is `[]`, `useEffect` → `fetchProducts()` (`lib/products.ts`) sets
+   the rows **as-is, empty included** (an empty table shows an empty rack + "coming soon"
+   message, not the demo seed). The static `PRODUCTS` seed is used ONLY when Supabase isn't
+   configured, or the fetch throws (network / grants). A `loading` flag shows "Loading…"
+   until the first fetch settles.
 2. `/admin` (`app/admin/page.tsx`, one client component): `signInWithPassword` → list
    products → add/edit via a modal form → photos upload straight to Storage (public URL
    stored in `images[]`) → `insert`/`update`/`delete` on the table → reload list.
