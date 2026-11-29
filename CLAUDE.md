@@ -260,7 +260,7 @@ After any change, run `npm run build` to confirm it compiles, then update this f
 - **Product photos:** a card with 2+ photos renders a `PhotoCarousel` (in `app/page.tsx`,
   styled `.glu-car*` in `app/home.css`) — auto-advances every 3s, loops, supports
   swipe/drag (pointer events, `touch-action: pan-y`) and tap arrows/dots; honours
-  prefers-reduced-motion. 0–1 photos render a plain `<img>` (or the bow fallback).
+  prefers-reduced-motion. 0–1 photos render a single optimized photo (or the bow fallback).
   **Photos:** Supabase Storage bucket `product-photos`
   (public read). **Auth:** Supabase Auth (email+password) for the single admin user.
 - **Security = RLS, not the key.** The `anon`/publishable key is public by design (it's in
@@ -289,8 +289,12 @@ After any change, run `npm run build` to confirm it compiles, then update this f
 - **The admin page is safe to ship** — unauthenticated visitors only ever see the login
   screen, and RLS blocks writes without a session. No separate route-guard/middleware is
   needed (protection is client-side gate + server-side RLS).
-- There is no image optimisation config: product `<img>` tags load Storage URLs directly
-  (plain `<img>`, not `next/image`, so no `remotePatterns` needed).
+- **Product photos use `next/image`** (the `Photo` component in `app/page.tsx`): `fill` +
+  `sizes`, `quality={82}`, AVIF/WebP, lazy-load, CDN-cached; fades in over the card gradient
+  (`.glu-img`/`.glu-img-in`). `next.config.ts` → `images.remotePatterns` allow-lists the
+  Supabase Storage host (derived from `NEXT_PUBLIC_SUPABASE_URL`) and sets `qualities:[75,82]`.
+  Admin thumbnails are still plain `<img>` (internal, low traffic). The logo in `public/` is
+  a plain `<img>`. Originals in Storage are never downscaled.
 
 ### Still TODO
 - Run `supabase/FIX-grants.sql` if an older `schema.sql` (without GRANTs) was already run.
