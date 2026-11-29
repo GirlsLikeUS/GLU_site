@@ -274,7 +274,11 @@ function ProductCard({ p }: { p: Product }) {
     ? `Hi! Could you tell me if ${p.name} will be restocked?`
     : `Hi! I'd like to order ${p.name}. Colour: `;
   return (
-    <article className={`glu-card glu-reveal${sold ? " glu-sold" : ""}`}>
+    <article
+      className={`glu-card glu-reveal${sold ? " glu-sold" : ""}${
+        p.exclusive ? " glu-lux" : ""
+      }`}
+    >
       <div
         className="glu-photo"
         style={{ background: `linear-gradient(160deg, ${p.tones[0]}, ${p.tones[1]})` }}
@@ -286,14 +290,12 @@ function ProductCard({ p }: { p: Product }) {
         ) : (
           <Bow color={p.bow} />
         )}
-        <div className="glu-ptags">
-          {badge && (
-            <span className={`glu-ptag${sold ? " glu-ptag-sold" : ""}`}>{badge}</span>
-          )}
-          {p.exclusive && <span className="glu-ptag glu-ptag-lux">Exclusive ✦</span>}
-        </div>
+        {badge && (
+          <span className={`glu-ptag${sold ? " glu-ptag-sold" : ""}`}>{badge}</span>
+        )}
       </div>
       <div className="glu-info">
+        {p.exclusive && <span className="glu-lux-tag">Exclusive ✦</span>}
         <h3>{p.name}</h3>
         <p className="glu-meta">{p.fit}</p>
         <p className="glu-desc">{p.desc}</p>
