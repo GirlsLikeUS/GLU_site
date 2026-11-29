@@ -2,8 +2,14 @@
 // One entry per piece. Content ported from the reference site.
 // Fill in WHATSAPP_NUMBER and each product's `img` when photos are ready.
 
-export type ProductType = "Exclusive" | "Dresses" | "Tops" | "Sets" | "Shirts";
+export type ProductType = "Dresses" | "Tops" | "Sets" | "Shirts";
 export type ProductStatus = "available" | "sold";
+
+/** Homepage filter chips: "All", the special "Exclusive" flag filter, then categories. */
+export type Filter = "All" | "Exclusive" | ProductType;
+
+/** At or below this many total units (across all sizes) a piece reads "Limited stock". */
+export const LIMITED_STOCK_MAX = 3;
 
 /** The sizes the shop stocks. Used by the admin stock editor and the size filter. */
 export type Size = "XS" | "S" | "M" | "L" | "XL" | "Free size";
@@ -14,6 +20,8 @@ export type Product = {
   id?: string;
   name: string;
   type: ProductType;
+  /** can be marked on ANY product/category; drives the gold "Exclusive" filter */
+  exclusive?: boolean;
   price: number;
   status: ProductStatus;
   fit: string;
@@ -37,7 +45,7 @@ export type Product = {
 export const WHATSAPP_NUMBER = "916383929959";
 export const INSTAGRAM = "girlslikeus.store";
 
-export const FILTERS: Array<"All" | ProductType> = ["All", "Exclusive", "Dresses", "Tops", "Sets", "Shirts"];
+export const FILTERS: Filter[] = ["All", "Exclusive", "Dresses", "Tops", "Sets", "Shirts"];
 
 export const PRODUCTS: Product[] = [
   {
@@ -102,6 +110,35 @@ export function waLink(text: string): string {
 
 export function rupees(n: number): string {
   return "₹" + n.toLocaleString("en-IN");
+}
+
+/* ---- stock / availability logic (shared by the homepage and the admin) ---- */
+
+type StockPart = { stock?: Partial<Record<Size, number>> };
+
+/**
+ * Total units in stock across all sizes. Returns `null` when a piece carries no
+ * stock tracking at all (the offline seed), so it isn't treated as 0 / sold out.
+ */
+export function totalStock(p: StockPart): number | null {
+  if (!p.stock) return null;
+  return SIZES.reduce((n, s) => n + (p.stock![s] ?? 0), 0);
+}
+
+/** Sold out when the owner marked it sold, OR every tracked size is at 0. */
+export function isSoldOut(p: StockPart & { status: ProductStatus }): boolean {
+  if (p.status === "sold") return true;
+  const t = totalStock(p);
+  return t !== null && t === 0;
+}
+
+/** Badge to show on a card: "Sold out", "Limited stock", or null (well stocked). */
+export function stockBadge(
+  p: StockPart & { status: ProductStatus }
+): "Sold out" | "Limited stock" | null {
+  if (isSoldOut(p)) return "Sold out";
+  const t = totalStock(p);
+  return t !== null && t <= LIMITED_STOCK_MAX ? "Limited stock" : null;
 }
 
 export const IG_URL = "https://instagram.com/" + INSTAGRAM;

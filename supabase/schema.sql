@@ -10,7 +10,8 @@
 create table if not exists public.products (
   id          uuid primary key default gen_random_uuid(),
   name        text    not null,
-  category    text    not null default 'Dresses' check (category in ('Exclusive','Dresses','Tops','Sets','Shirts')),
+  category    text    not null default 'Dresses' check (category in ('Dresses','Tops','Sets','Shirts')),
+  exclusive   boolean not null default false,             -- per-product "Exclusive" flag (any category)
   price       integer not null default 0,                 -- whole rupees
   status      text    not null default 'available' check (status in ('available','sold')),
   fit         text    not null default '',                -- free-text fit / size note

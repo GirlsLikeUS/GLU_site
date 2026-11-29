@@ -134,6 +134,29 @@
   margin: -4px 0 0;
 }
 
+/* exclusive checkbox row */
+.adm-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 13px;
+  border: 1px solid var(--line, #f2d5dc);
+  border-radius: 10px;
+  background: linear-gradient(135deg, #fffaf0, #fdf3df);
+  cursor: pointer;
+  font-size: 0.86rem;
+  color: var(--ink, #3a2230);
+}
+.adm-check input {
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  accent-color: #c99a62;
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+.adm-check b { font-weight: 600; }
+
 /* per-size stock editor */
 .adm-stock {
   display: grid;
@@ -308,6 +331,11 @@
   border: 1px solid #f3c7d1;
   border-radius: 999px;
   padding: 2px 8px;
+}
+.adm-badge-lux {
+  color: #8a6a2e;
+  background: linear-gradient(135deg, #fff7e6, #f3d9a6);
+  border-color: #d9b878;
 }
 .adm-row-meta {
   font-size: 0.84rem;

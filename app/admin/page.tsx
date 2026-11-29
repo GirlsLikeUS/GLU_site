@@ -23,7 +23,7 @@ import {
 } from "../shop-data";
 import "./admin.css";
 
-const CATEGORIES: ProductType[] = ["Exclusive", "Dresses", "Tops", "Sets", "Shirts"];
+const CATEGORIES: ProductType[] = ["Dresses", "Tops", "Sets", "Shirts"];
 const STATUSES: ProductStatus[] = ["available", "sold"];
 const BUCKET = "product-photos";
 const MAX_PHOTOS = 4;
@@ -33,6 +33,7 @@ function emptyForm(): Product {
   return {
     name: "",
     type: "Dresses",
+    exclusive: false,
     price: 0,
     status: "available",
     fit: "",
@@ -268,7 +269,12 @@ function Dashboard({
               <div className="adm-row-main">
                 <p className="adm-row-name">
                   {p.name}
-                  {p.status === "sold" && <span className="adm-badge">Sold</span>}
+                  {p.exclusive && (
+                    <span className="adm-badge adm-badge-lux">Exclusive</span>
+                  )}
+                  {(p.status === "sold" || totalStock(p.stock) === 0) && (
+                    <span className="adm-badge">Sold out</span>
+                  )}
                 </p>
                 <p className="adm-row-meta">
                   {p.type} · {rupees(p.price)}
@@ -386,6 +392,7 @@ function ProductForm({
     const row = {
       name: f.name.trim(),
       category: f.type,
+      exclusive: f.exclusive ?? false,
       price: Math.max(0, Math.round(Number(f.price) || 0)),
       status: f.status,
       fit: f.fit,
@@ -447,6 +454,18 @@ function ProductForm({
             </label>
           </div>
 
+          <label className="adm-check">
+            <input
+              type="checkbox"
+              checked={!!f.exclusive}
+              onChange={(e) => set("exclusive", e.target.checked)}
+            />
+            <span>
+              Mark as <b>Exclusive</b> ✦ — any piece, any category, shows under the gold
+              Exclusive filter
+            </span>
+          </label>
+
           <div className="adm-two">
             <label className="adm-field">
               <span>Availability</span>
@@ -488,7 +507,8 @@ function ProductForm({
             </div>
             <p className="adm-hint">
               Enter how many of each size you have. A size with 0 won&apos;t appear when
-              shoppers filter the collection by that size.
+              shoppers filter by that size. 1–3 total shows “Limited stock”; if every size is
+              0 the piece shows as “Sold out” automatically (no need to set it below).
             </p>
           </div>
 

@@ -101,6 +101,7 @@ girlslikeus/
 │   ├── FIX-grants.sql   # tiny follow-up: grants table access to anon/authenticated (if schema predates the grant fix)
 │   ├── add-stock.sql    # migration: adds `stock` jsonb + widens category CHECK to the 5 categories (run on projects predating these)
 │   ├── reset-products.sql # PRE-LAUNCH: permanently empties products + photo storage for a clean start
+│   ├── add-exclusive.sql # migration: adds `exclusive` bool + tightens category CHECK to the 4 categories
 │   └── SETUP.md         # human step-by-step: create project, run schema, make admin user, copy keys
 ├── .env.local          # Supabase URL + anon key (GIT-IGNORED; also set these in Vercel)
 ├── public/
@@ -240,23 +241,28 @@ After any change, run `npm run build` to confirm it compiles, then update this f
 
 ### Pieces
 - **DB:** Supabase Postgres `products` table (see `supabase/schema.sql` for columns:
-  `name, category, price, status, fit, sizes[], stock(jsonb), colours[], description,
-  images[], tone_a, tone_b, sort_order, …`). **Categories** (order shown in the homepage
-  filter and the admin dropdown): `Exclusive, Dresses, Tops, Sets, Shirts` — defined once as
-  `ProductType`/`FILTERS` in `app/shop-data.ts` and `CATEGORIES` in `app/admin/page.tsx`.
-  "Exclusive" gets a gold/bling chip style (`.glu-chip-lux` in `app/home.css`). A DB
-  `category` CHECK constraint must list all 5 — widened by `supabase/add-stock.sql`.
-  **Sizes & stock:** sizes are fixed — `S, M, L, XL, Free size` (`Size`/`SIZES` in
-  `app/shop-data.ts`). `stock` is a jsonb map of quantity per size (e.g. `{"S":2,"Free size":1}`);
-  the admin form edits per-size quantities, and on save writes `stock` plus derives the
-  `sizes[]` array (sizes with qty > 0). The homepage has a **size filter** (dropdown at the
-  far right of the category chips) that shows only pieces with `stock[size] > 0`. It's a
-  custom themed dropdown (`SizeFilter` in `app/page.tsx`, styled `.glu-size*` in
-  `app/home.css`) — not a native `<select>`, whose open option list the browser draws and
-  CSS can't theme. Its open menu needs the chip row lifted above the grid
-  (`.glu-chips { position: relative; z-index: 20 }`). Each
-  product card lists its in-stock sizes as pills ("Available: S · M · L …", `.glu-sizes`);
-  out-of-stock sizes are hidden, and a card with no stock shows no size line.
+  `name, category, exclusive(bool), price, status, fit, sizes[], stock(jsonb), colours[],
+  description, images[], tone_a, tone_b, sort_order, …`). **Categories** (`ProductType`/
+  `FILTERS` in `app/shop-data.ts`, `CATEGORIES` in `app/admin/page.tsx`): `Dresses, Tops,
+  Sets, Shirts`. A DB `category` CHECK must list exactly these four — tightened by
+  `supabase/add-exclusive.sql`.
+  **Exclusive is a per-product flag, NOT a category** (`exclusive` boolean column +
+  `Product.exclusive`): any piece in any category can be marked exclusive via a checkbox in
+  the admin. The homepage filter chips are `All, Exclusive, Dresses, Tops, Sets, Shirts`
+  (`Filter` type); the gold "Exclusive" chip (`.glu-chip-lux`) filters by the flag, not by
+  category, and exclusive cards show a gold `.glu-ptag-lux` badge.
+  **Sizes & stock:** sizes are fixed — `XS, S, M, L, XL, Free size` (`Size`/`SIZES`).
+  `stock` is a jsonb map of quantity per size; the admin edits per-size quantities, writes
+  `stock`, and derives `sizes[]` (sizes with qty > 0). The homepage **size filter**
+  (`SizeFilter`, a custom themed dropdown styled `.glu-size*`, far right of the chip row,
+  needs `.glu-chips { position: relative; z-index: 20 }`) shows only pieces with
+  `stock[size] > 0`. Cards list in-stock sizes as pills (`.glu-sizes`).
+  **Availability badge is automatic, from total stock** (helpers `totalStock`/`isSoldOut`/
+  `stockBadge` in `app/shop-data.ts`): total 0 → "Sold out" (auto), 1–`LIMITED_STOCK_MAX`(=3)
+  → "Limited stock", >3 → no badge. The admin status dropdown still lets the owner FORCE
+  "sold" even with stock. Sold-out cards keep the **full-colour photo** (no gray tint — that
+  rule was removed), strike the price (`.glu-sold .glu-price`), show a plum `.glu-ptag-sold`
+  badge and an "Ask about restock" button.
 - **Product photos:** a card with 2+ photos renders a `PhotoCarousel` (in `app/page.tsx`,
   styled `.glu-car*` in `app/home.css`) — auto-advances every 3s, loops, supports
   swipe/drag (pointer events, `touch-action: pan-y`) and tap arrows/dots; honours
@@ -300,5 +306,7 @@ After any change, run `npm run build` to confirm it compiles, then update this f
 - Run `supabase/FIX-grants.sql` if an older `schema.sql` (without GRANTs) was already run.
 - Run `supabase/add-stock.sql` on any project created before the stock/new-category change
   (adds the `stock` column and lets the DB accept Exclusive/Shirts products).
+- Run `supabase/add-exclusive.sql` to add the `exclusive` flag column + tighten the category
+  CHECK to the 4 categories (required before the admin can save the Exclusive checkbox).
 - Add the two env vars to Vercel before the production launch.
 - Product reordering isn't in the admin UI yet (new items append; `sort_order` set on insert).

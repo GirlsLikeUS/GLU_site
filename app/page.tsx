@@ -9,6 +9,8 @@ import {
   SIZES,
   waLink,
   rupees,
+  isSoldOut,
+  stockBadge,
   IG_URL,
   type Product,
   type Size,
@@ -262,8 +264,9 @@ function PhotoCarousel({ images, alt }: { images: string[]; alt: string }) {
 }
 
 function ProductCard({ p }: { p: Product }) {
-  const sold = p.status === "sold";
-  // sizes that currently have stock, in the canonical S→Free size order
+  const sold = isSoldOut(p); // manual "sold" OR every size at 0
+  const badge = stockBadge(p); // "Sold out" | "Limited stock" | null
+  // sizes that currently have stock, in the canonical XS→Free size order
   const availSizes = SIZES.filter((s) => (p.stock?.[s] ?? 0) > 0);
   // all photos for this piece (fall back to the single img field, then none)
   const images = p.images && p.images.length ? p.images : p.img ? [p.img] : [];
@@ -283,7 +286,10 @@ function ProductCard({ p }: { p: Product }) {
         ) : (
           <Bow color={p.bow} />
         )}
-        <span className="glu-ptag">{sold ? "Sold out" : "Limited"}</span>
+        {badge && (
+          <span className={`glu-ptag${sold ? " glu-ptag-sold" : ""}`}>{badge}</span>
+        )}
+        {p.exclusive && <span className="glu-ptag glu-ptag-lux">Exclusive ✦</span>}
       </div>
       <div className="glu-info">
         <h3>{p.name}</h3>
@@ -406,9 +412,15 @@ export default function Home() {
   }, [filter, size, products]);
 
   const shown = products
-    .filter((p) => filter === "All" || p.type === filter)
+    .filter((p) =>
+      filter === "All"
+        ? true
+        : filter === "Exclusive"
+        ? !!p.exclusive
+        : p.type === filter
+    )
     .filter((p) => size === "All" || (p.stock?.[size] ?? 0) > 0)
-    .sort((a, b) => Number(a.status === "sold") - Number(b.status === "sold"));
+    .sort((a, b) => Number(isSoldOut(a)) - Number(isSoldOut(b)));
 
   return (
     <div className="glu-root" ref={stageRef} id="top">

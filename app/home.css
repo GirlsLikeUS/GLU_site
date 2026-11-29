@@ -477,7 +477,8 @@
 .glu-img-in { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .glu-img { transition: none; } }
 .glu-bow { width: 36%; opacity: 0.85; filter: drop-shadow(0 6px 10px rgba(124, 51, 80, 0.25)); }
-.glu-sold .glu-photo { filter: grayscale(0.5); opacity: 0.72; }
+/* sold-out pieces keep full-colour photos so customers still see the piece;
+   the price is struck through and a "Sold out" badge is shown instead */
 
 /* ---- product photo carousel ---- */
 .glu-carousel {
@@ -557,6 +558,17 @@
   color: var(--raspberry-deep);
   background: rgba(255, 255, 255, 0.85);
   border: 1px solid var(--petal);
+}
+/* clear "Sold out" badge (no gray tint now, so it needs to read on a colour photo) */
+.glu-ptag-sold { color: #fff; background: var(--plum); border-color: var(--plum); }
+/* gold "Exclusive" badge, pinned to the top-right */
+.glu-ptag-lux {
+  left: auto;
+  right: 10px;
+  color: #6c4a16;
+  background: linear-gradient(135deg, #fff7e6, #f3d9a6);
+  border-color: var(--gold-deep);
+  box-shadow: 0 4px 10px -5px rgba(201, 154, 98, 0.7);
 }
 .glu-info { padding: 15px 15px 17px; display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
 .glu-info h3 { font-family: "Playfair Display", serif; font-weight: 600; font-size: 1.15rem; line-height: 1.2; color: var(--plum); margin: 0; }

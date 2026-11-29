@@ -11,6 +11,7 @@ export type ProductRow = {
   id: string;
   name: string;
   category: ProductType;
+  exclusive: boolean | null;
   price: number;
   status: ProductStatus;
   fit: string;
@@ -33,6 +34,7 @@ export function rowToProduct(r: ProductRow): Product {
     id: r.id,
     name: r.name,
     type: r.category,
+    exclusive: r.exclusive ?? false,
     price: r.price,
     status: r.status,
     fit: r.fit ?? "",
