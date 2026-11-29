@@ -551,8 +551,23 @@
 @media (prefers-reduced-motion: reduce) {
   .glu-cartrack { transition: none !important; }
 }
+/* badges stack in the top-left corner so they never overlap (e.g. a card that is
+   both Limited/Sold out AND Exclusive on a narrow phone card) */
+.glu-ptags {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  z-index: 3;
+  pointer-events: none;
+}
 .glu-ptag {
-  position: absolute; top: 10px; left: 10px;
+  max-width: 100%;
+  white-space: nowrap;
   font-size: 0.66rem; line-height: 1; letter-spacing: 0.1em; text-transform: uppercase;
   padding: 6px 10px; border-radius: 999px;
   color: var(--raspberry-deep);
@@ -561,10 +576,8 @@
 }
 /* clear "Sold out" badge (no gray tint now, so it needs to read on a colour photo) */
 .glu-ptag-sold { color: #fff; background: var(--plum); border-color: var(--plum); }
-/* gold "Exclusive" badge, pinned to the top-right */
+/* gold "Exclusive" badge */
 .glu-ptag-lux {
-  left: auto;
-  right: 10px;
   color: #6c4a16;
   background: linear-gradient(135deg, #fff7e6, #f3d9a6);
   border-color: var(--gold-deep);

@@ -286,10 +286,12 @@ function ProductCard({ p }: { p: Product }) {
         ) : (
           <Bow color={p.bow} />
         )}
-        {badge && (
-          <span className={`glu-ptag${sold ? " glu-ptag-sold" : ""}`}>{badge}</span>
-        )}
-        {p.exclusive && <span className="glu-ptag glu-ptag-lux">Exclusive ✦</span>}
+        <div className="glu-ptags">
+          {badge && (
+            <span className={`glu-ptag${sold ? " glu-ptag-sold" : ""}`}>{badge}</span>
+          )}
+          {p.exclusive && <span className="glu-ptag glu-ptag-lux">Exclusive ✦</span>}
+        </div>
       </div>
       <div className="glu-info">
         <h3>{p.name}</h3>
