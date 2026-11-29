@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import {
   PRODUCTS,
   SWATCH,
@@ -137,6 +138,25 @@ function SizeFilter({
 
 /* Product photo carousel — auto-advances every 3s, loops, and supports
    swipe / drag and tap dots or arrows. Falls back to nothing for 0–1 photos. */
+/* Optimized product photo: next/image resizes to the display size, serves
+   AVIF/WebP, lazy-loads and is CDN-cached. It fades in over the card's gradient
+   so there's no blank flash. Parent must be position:relative (it uses `fill`). */
+function Photo({ src, alt, sizes }: { src: string; alt: string; sizes?: string }) {
+  const [loaded, setLoaded] = useState(false);
+  return (
+    <Image
+      src={src}
+      alt={alt}
+      fill
+      sizes={sizes ?? "(max-width: 820px) 50vw, 360px"}
+      quality={82}
+      draggable={false}
+      onLoad={() => setLoaded(true)}
+      className={`glu-img${loaded ? " glu-img-in" : ""}`}
+    />
+  );
+}
+
 function PhotoCarousel({ images, alt }: { images: string[]; alt: string }) {
   const [i, setI] = useState(0);
   const [dragPx, setDragPx] = useState(0);
@@ -202,8 +222,7 @@ function PhotoCarousel({ images, alt }: { images: string[]; alt: string }) {
       >
         {images.map((src, k) => (
           <div className="glu-carslide" key={k}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={src} alt={`${alt} — photo ${k + 1}`} draggable={false} />
+            <Photo src={src} alt={`${alt} — photo ${k + 1}`} />
           </div>
         ))}
       </div>
@@ -260,8 +279,7 @@ function ProductCard({ p }: { p: Product }) {
         {images.length > 1 ? (
           <PhotoCarousel images={images} alt={p.name} />
         ) : images.length === 1 ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={images[0]} alt={p.name} draggable={false} />
+          <Photo src={images[0]} alt={p.name} />
         ) : (
           <Bow color={p.bow} />
         )}
@@ -457,7 +475,7 @@ export default function Home() {
                 Curated western wear, in <span className="glu-shimmer">limited pieces.</span>
               </h1>
               <p className="glu-lede glu-reveal">
-                A small collection of dresses, shirts and sets, hand-picked in Chennai and
+                A small collection of dresses, shirts and sets, hand-picked and
                 wrapped like a gift. Message us on WhatsApp to order.
               </p>
               <div className="glu-cta glu-reveal">
@@ -474,7 +492,7 @@ export default function Home() {
                 </a>
               </div>
               <ul className="glu-facts glu-reveal">
-                <li>Hand-picked in Chennai</li>
+                <li>Hand-picked personally</li>
                 <li>Limited pieces</li>
                 <li>Delivery across India</li>
               </ul>
