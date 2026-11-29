@@ -250,7 +250,10 @@ After any change, run `npm run build` to confirm it compiles, then update this f
   `Product.exclusive`): any piece in any category can be marked exclusive via a checkbox in
   the admin. The homepage filter chips are `All, Exclusive, Dresses, Tops, Sets, Shirts`
   (`Filter` type); the gold "Exclusive" chip (`.glu-chip-lux`) filters by the flag, not by
-  category, and exclusive cards show a gold `.glu-ptag-lux` badge.
+  category. Exclusive pieces are shown by a **gold/champagne card treatment** (`.glu-lux` in
+  `app/home.css`: gold border, warm background, gold glow, a faint light-sweep shimmer) plus
+  a shimmering gold "Exclusive" label in the info area (`.glu-lux-tag`) — NOT a badge on the
+  photo (so nothing overlaps the product shot; the photo carries only the single stock badge).
   **Sizes & stock:** sizes are fixed — `XS, S, M, L, XL, Free size` (`Size`/`SIZES`).
   `stock` is a jsonb map of quantity per size; the admin edits per-size quantities, writes
   `stock`, and derives `sizes[]` (sizes with qty > 0). The homepage **size filter**
