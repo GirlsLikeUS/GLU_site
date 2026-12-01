@@ -49,13 +49,15 @@ export function rowToProduct(r: ProductRow): Product {
   };
 }
 
-/** Load every product, ordered for display. Throws on error (caller falls back to seed). */
+/** Load every product, newest upload first. Throws on error (caller falls back to seed).
+   The homepage then keeps in-stock pieces ahead of sold-out ones (a stable sort, so
+   newest-first order is preserved within each group). */
 export async function fetchProducts(supabase: SupabaseClient): Promise<Product[]> {
   const { data, error } = await supabase
     .from("products")
     .select("*")
-    .order("sort_order", { ascending: true })
-    .order("created_at", { ascending: true });
+    .order("created_at", { ascending: false })
+    .order("sort_order", { ascending: false });
   if (error) throw new Error(error.message);
   return (data as ProductRow[]).map(rowToProduct);
 }

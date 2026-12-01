@@ -128,8 +128,8 @@ renders instantly as the fallback, then live DB rows replace it — so admin edi
 the next page load with no rebuild). Reuses the coming-soon theme —
 living aurora background, falling petals, glass cards, rose-gold `.glu-shimmer` foil,
 Playfair / Dancing Script / Poppins. Sections top→bottom: sticky glass header → hero
-(medallion = `/GLU_Logo.jpg`) → collection (filter chips + product grid from `PRODUCTS`;
-sold items dimmed and sorted last) → styling band → how-to-order → policies list → about
+(medallion = `/GLU_Logo.jpg`) → collection (filter chips + product grid, newest upload
+first, sold items full-colour and sorted last) → styling band → how-to-order → policies list → about
 → footer → floating WhatsApp button. Product cards show a gradient-tinted panel with a bow
 fallback until `img` is set. **To restyle, edit `app/home.css` — never add CSS Modules (gotcha 4).**
 
@@ -321,4 +321,7 @@ After any change, run `npm run build` to confirm it compiles, then update this f
 - Run `supabase/add-exclusive.sql` to add the `exclusive` flag column + tighten the category
   CHECK to the 4 categories (required before the admin can save the Exclusive checkbox).
 - Add the two env vars to Vercel before the production launch.
-- Product reordering isn't in the admin UI yet (new items append; `sort_order` set on insert).
+- Display order = **newest upload first** (`fetchProducts` orders `created_at` desc, then
+  `sort_order` desc), with sold-out pieces kept last by the homepage's stable sort. There is
+  still no manual drag-to-reorder in the admin — that's a possible future option if the owner
+  wants to hand-pick which pieces lead.
