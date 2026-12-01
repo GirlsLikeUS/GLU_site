@@ -16,7 +16,7 @@ const nextConfig: NextConfig = {
   images: {
     // modern formats; next/image resizes to the display size and Vercel's CDN caches the result
     formats: ["image/avif", "image/webp"],
-    qualities: [75, 82], // allowed quality levels (we render product photos at 82)
+    qualities: [75, 82, 90], // allowed levels: cards at 82, the zoom viewer at 90
     remotePatterns: supabaseHost
       ? [
           {

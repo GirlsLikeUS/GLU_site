@@ -270,6 +270,13 @@ After any change, run `npm run build` to confirm it compiles, then update this f
   styled `.glu-car*` in `app/home.css`) — auto-advances every 3s, loops, supports
   swipe/drag (pointer events, `touch-action: pan-y`) and tap arrows/dots; honours
   prefers-reduced-motion. 0–1 photos render a single optimized photo (or the bow fallback).
+- **Zoom viewer:** tapping a photo (or its ⊕ `.glu-zoombtn`) opens `Lightbox` (in
+  `app/page.tsx`, styled `.glu-lb*`) — a full-screen viewer rendered to `<body>` via a React
+  portal. Pinch-to-zoom + pan on touch, wheel-zoom + drag on desktop (all via pointer events,
+  `touch-action: none`), swipe/arrows/dots between photos, Esc / × / clean-tap to close,
+  body-scroll locked while open. It shows a sharper on-demand variant of the **same** Supabase
+  original (`sizes="100vw"`, `quality={90}`) — no second copy is stored. The carousel suppresses
+  the open-tap after a real drag (`movedRef`); nav/dot/zoom clicks `stopPropagation`.
   **Photos:** Supabase Storage bucket `product-photos`
   (public read). **Auth:** Supabase Auth (email+password) for the single admin user.
 - **Security = RLS, not the key.** The `anon`/publishable key is public by design (it's in
@@ -301,7 +308,9 @@ After any change, run `npm run build` to confirm it compiles, then update this f
 - **Product photos use `next/image`** (the `Photo` component in `app/page.tsx`): `fill` +
   `sizes`, `quality={82}`, AVIF/WebP, lazy-load, CDN-cached; fades in over the card gradient
   (`.glu-img`/`.glu-img-in`). `next.config.ts` → `images.remotePatterns` allow-lists the
-  Supabase Storage host (derived from `NEXT_PUBLIC_SUPABASE_URL`) and sets `qualities:[75,82]`.
+  Supabase Storage host (derived from `NEXT_PUBLIC_SUPABASE_URL`) and sets `qualities:[75,82,90]`
+  (cards render at 82, the zoom viewer at 90). Any quality passed to `next/image` must be listed
+  here or the build fails.
   Admin thumbnails are still plain `<img>` (internal, low traffic). The logo in `public/` is
   a plain `<img>`. Originals in Storage are never downscaled.
 

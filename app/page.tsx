@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Image from "next/image";
 import {
   PRODUCTS,
@@ -159,13 +160,22 @@ function Photo({ src, alt, sizes }: { src: string; alt: string; sizes?: string }
   );
 }
 
-function PhotoCarousel({ images, alt }: { images: string[]; alt: string }) {
+function PhotoCarousel({
+  images,
+  alt,
+  onZoom,
+}: {
+  images: string[];
+  alt: string;
+  onZoom: (index: number) => void;
+}) {
   const [i, setI] = useState(0);
   const [dragPx, setDragPx] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
   const startX = useRef(0);
   const widthRef = useRef(1);
   const draggingRef = useRef(false);
+  const movedRef = useRef(false);
   const n = images.length;
 
   const go = (next: number) => setI(((next % n) + n) % n);
@@ -186,6 +196,7 @@ function PhotoCarousel({ images, alt }: { images: string[]; alt: string }) {
 
   const onDown = (e: React.PointerEvent) => {
     draggingRef.current = true;
+    movedRef.current = false;
     setIsDragging(true);
     startX.current = e.clientX;
     widthRef.current = e.currentTarget.clientWidth || 1;
@@ -193,7 +204,9 @@ function PhotoCarousel({ images, alt }: { images: string[]; alt: string }) {
   };
   const onMove = (e: React.PointerEvent) => {
     if (!draggingRef.current) return;
-    setDragPx(e.clientX - startX.current);
+    const dx = e.clientX - startX.current;
+    if (Math.abs(dx) > 8) movedRef.current = true;
+    setDragPx(dx);
   };
   const onEnd = (e: React.PointerEvent) => {
     if (!draggingRef.current) return;
@@ -214,6 +227,9 @@ function PhotoCarousel({ images, alt }: { images: string[]; alt: string }) {
       onPointerMove={onMove}
       onPointerUp={onEnd}
       onPointerCancel={onEnd}
+      onClick={() => {
+        if (!movedRef.current) onZoom(i);
+      }}
     >
       <div
         className="glu-cartrack"
@@ -232,7 +248,10 @@ function PhotoCarousel({ images, alt }: { images: string[]; alt: string }) {
         type="button"
         className="glu-carnav glu-carprev"
         onPointerDown={stop}
-        onClick={() => go(i - 1)}
+        onClick={(e) => {
+          e.stopPropagation();
+          go(i - 1);
+        }}
         aria-label="Previous photo"
       >
         ‹
@@ -241,7 +260,10 @@ function PhotoCarousel({ images, alt }: { images: string[]; alt: string }) {
         type="button"
         className="glu-carnav glu-carnext"
         onPointerDown={stop}
-        onClick={() => go(i + 1)}
+        onClick={(e) => {
+          e.stopPropagation();
+          go(i + 1);
+        }}
         aria-label="Next photo"
       >
         ›
@@ -253,19 +275,338 @@ function PhotoCarousel({ images, alt }: { images: string[]; alt: string }) {
             key={k}
             className={`glu-cardot${k === i ? " glu-cardot-on" : ""}`}
             onPointerDown={stop}
-            onClick={() => go(k)}
+            onClick={(e) => {
+              e.stopPropagation();
+              go(k);
+            }}
             aria-label={`Go to photo ${k + 1}`}
             aria-current={k === i}
           />
         ))}
       </div>
+      <button
+        type="button"
+        className="glu-zoombtn"
+        onPointerDown={stop}
+        onClick={(e) => {
+          e.stopPropagation();
+          onZoom(i);
+        }}
+        aria-label="Zoom photo"
+      >
+        <ZoomIcon />
+      </button>
     </div>
+  );
+}
+
+const ZoomIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="2" />
+    <path
+      d="M11 8v6M8 11h6M20.5 20.5 16 16"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+    />
+  </svg>
+);
+
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+
+/* Full-screen photo viewer with pinch-to-zoom + pan (touch), wheel-zoom + drag
+   (desktop), swipe between photos, and Esc / × / backdrop-tap to close. It loads
+   a larger, sharper variant of the SAME Supabase original on demand (quality 90) —
+   no second copy is stored. Rendered to <body> via a portal so it sits above
+   everything regardless of the card's stacking context. */
+function Lightbox({
+  images,
+  startIndex,
+  alt,
+  onClose,
+}: {
+  images: string[];
+  startIndex: number;
+  alt: string;
+  onClose: () => void;
+}) {
+  const n = images.length;
+  const [i, setI] = useState(startIndex);
+  const [t, setT] = useState({ s: 1, x: 0, y: 0 }); // scale + translate (px, around centre)
+  const [swipeDx, setSwipeDx] = useState(0);
+  const [dragging, setDragging] = useState(false); // suppress the transition mid-gesture
+  const stageRef = useRef<HTMLDivElement>(null);
+  const view = useRef({ s: 1, x: 0, y: 0 }); // synchronous mirror of t for gesture math
+  const pointers = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const g = useRef<{
+    mode: "pinch" | "pan" | "swipe";
+    x: number;
+    y: number;
+    tx: number;
+    ty: number;
+    scale: number;
+    dist: number;
+    cx: number;
+    cy: number;
+    moved: boolean;
+  } | null>(null);
+
+  const clampXY = (s: number, x: number, y: number) => {
+    const r = stageRef.current?.getBoundingClientRect();
+    const w = r?.width ?? 0;
+    const h = r?.height ?? 0;
+    const mx = ((s - 1) * w) / 2;
+    const my = ((s - 1) * h) / 2;
+    return { x: clamp(x, -mx, mx), y: clamp(y, -my, my) };
+  };
+  const setZoom = (s: number, x: number, y: number) => {
+    const ns = clamp(s, 1, 4);
+    const next = ns <= 1 ? { s: 1, x: 0, y: 0 } : { s: ns, ...clampXY(ns, x, y) };
+    view.current = next;
+    setT(next);
+  };
+  const go = (d: number) => {
+    view.current = { s: 1, x: 0, y: 0 };
+    setT(view.current);
+    setSwipeDx(0);
+    setI((p) => ((p + d) % n + n) % n);
+  };
+
+  // wheel-to-zoom (desktop) around the cursor — native listener so we can preventDefault
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const r = el.getBoundingClientRect();
+      const fx = e.clientX - r.left - r.width / 2;
+      const fy = e.clientY - r.top - r.height / 2;
+      const v = view.current;
+      const factor = e.deltaY < 0 ? 1.2 : 1 / 1.2;
+      const ns = clamp(v.s * factor, 1, 4);
+      const nx = fx - (ns / v.s) * (fx - v.x);
+      const ny = fy - (ns / v.s) * (fy - v.y);
+      setZoom(ns, nx, ny);
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // lock body scroll + keyboard controls
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+      else if (e.key === "ArrowRight" && n > 1) go(1);
+      else if (e.key === "ArrowLeft" && n > 1) go(-1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener("keydown", onKey);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const onDown = (e: React.PointerEvent) => {
+    (e.target as Element).setPointerCapture?.(e.pointerId);
+    setDragging(true);
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const r = stageRef.current?.getBoundingClientRect();
+    if (pointers.current.size >= 2) {
+      const [a, b] = [...pointers.current.values()];
+      const dist = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      const midX = (a.x + b.x) / 2;
+      const midY = (a.y + b.y) / 2;
+      const v = view.current;
+      g.current = {
+        mode: "pinch",
+        x: midX,
+        y: midY,
+        tx: v.x,
+        ty: v.y,
+        scale: v.s,
+        dist,
+        cx: midX - (r?.left ?? 0) - (r?.width ?? 0) / 2,
+        cy: midY - (r?.top ?? 0) - (r?.height ?? 0) / 2,
+        moved: false,
+      };
+    } else {
+      const v = view.current;
+      g.current = {
+        mode: v.s > 1 ? "pan" : "swipe",
+        x: e.clientX,
+        y: e.clientY,
+        tx: v.x,
+        ty: v.y,
+        scale: v.s,
+        dist: 1,
+        cx: 0,
+        cy: 0,
+        moved: false,
+      };
+    }
+  };
+
+  const onMove = (e: React.PointerEvent) => {
+    if (!pointers.current.has(e.pointerId)) return;
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const g0 = g.current;
+    if (!g0) return;
+    if (g0.mode === "pinch" && pointers.current.size >= 2) {
+      const [a, b] = [...pointers.current.values()];
+      const dist = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      const ns = clamp((g0.scale * dist) / g0.dist, 1, 4);
+      const nx = g0.cx - (ns / g0.scale) * (g0.cx - g0.tx);
+      const ny = g0.cy - (ns / g0.scale) * (g0.cy - g0.ty);
+      setZoom(ns, nx, ny);
+    } else if (g0.mode === "pan") {
+      const dx = e.clientX - g0.x;
+      const dy = e.clientY - g0.y;
+      if (Math.abs(dx) > 6 || Math.abs(dy) > 6) g0.moved = true;
+      setZoom(g0.scale, g0.tx + dx, g0.ty + dy);
+    } else if (g0.mode === "swipe") {
+      const dx = e.clientX - g0.x;
+      if (Math.abs(dx) > 6) g0.moved = true;
+      setSwipeDx(dx);
+    }
+  };
+
+  const onUp = (e: React.PointerEvent) => {
+    pointers.current.delete(e.pointerId);
+    const g0 = g.current;
+    if (g0?.mode === "swipe" && pointers.current.size === 0) {
+      const dx = swipeDx;
+      setSwipeDx(0);
+      const w = stageRef.current?.getBoundingClientRect().width ?? 0;
+      const th = Math.max(50, w * 0.18);
+      if (!g0.moved) {
+        // a clean tap: zoom out if zoomed, otherwise dismiss
+        if (view.current.s > 1) setZoom(1, 0, 0);
+        else onClose();
+      } else if (n > 1 && dx <= -th) go(1);
+      else if (n > 1 && dx >= th) go(-1);
+    }
+    if (pointers.current.size === 1) {
+      // one finger left after a pinch — continue as a pan/swipe from here
+      const [[, p]] = [...pointers.current.entries()];
+      const v = view.current;
+      g.current = {
+        mode: v.s > 1 ? "pan" : "swipe",
+        x: p.x,
+        y: p.y,
+        tx: v.x,
+        ty: v.y,
+        scale: v.s,
+        dist: 1,
+        cx: 0,
+        cy: 0,
+        moved: false,
+      };
+    } else if (pointers.current.size === 0) {
+      g.current = null;
+      setDragging(false);
+    }
+  };
+
+  const src = images[i];
+  const zoomed = t.s > 1;
+
+  return createPortal(
+    <div
+      className="glu-lb"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`${alt} — photo viewer`}
+    >
+      <button
+        type="button"
+        className="glu-lb-close"
+        onClick={onClose}
+        aria-label="Close photo viewer"
+      >
+        ×
+      </button>
+      {n > 1 && (
+        <span className="glu-lb-count" aria-hidden="true">
+          {i + 1} / {n}
+        </span>
+      )}
+      <div
+        className="glu-lb-stage"
+        ref={stageRef}
+        style={{ cursor: zoomed ? "grab" : "zoom-out" }}
+        onPointerDown={onDown}
+        onPointerMove={onMove}
+        onPointerUp={onUp}
+        onPointerCancel={onUp}
+      >
+        <div
+          className="glu-lb-trans"
+          style={{
+            transform: `translate(calc(-50% + ${t.x + (zoomed ? 0 : swipeDx)}px), -50%) scale(${t.s})`,
+            transition: dragging ? "none" : "transform 0.3s cubic-bezier(0.4,0.1,0.2,1)",
+          }}
+        >
+          <Image
+            key={src}
+            src={src}
+            alt={`${alt}${n > 1 ? ` — photo ${i + 1}` : ""}`}
+            fill
+            sizes="100vw"
+            quality={90}
+            priority
+            draggable={false}
+            style={{ objectFit: "contain" }}
+          />
+        </div>
+      </div>
+      {n > 1 && (
+        <>
+          <button
+            type="button"
+            className="glu-lb-nav glu-lb-prev"
+            onClick={() => go(-1)}
+            aria-label="Previous photo"
+          >
+            ‹
+          </button>
+          <button
+            type="button"
+            className="glu-lb-nav glu-lb-next"
+            onClick={() => go(1)}
+            aria-label="Next photo"
+          >
+            ›
+          </button>
+          <div className="glu-lb-dots">
+            {images.map((_, k) => (
+              <button
+                type="button"
+                key={k}
+                className={`glu-lb-dot${k === i ? " glu-lb-dot-on" : ""}`}
+                onClick={() => go(k - i)}
+                aria-label={`Go to photo ${k + 1}`}
+                aria-current={k === i}
+              />
+            ))}
+          </div>
+        </>
+      )}
+      <span className="glu-lb-hint" aria-hidden="true">
+        Pinch or scroll to zoom · tap to close
+      </span>
+    </div>,
+    document.body
   );
 }
 
 function ProductCard({ p }: { p: Product }) {
   const sold = isSoldOut(p); // manual "sold" OR every size at 0
   const badge = stockBadge(p); // "Sold out" | "Limited stock" | null
+  const [zoomAt, setZoomAt] = useState<number | null>(null); // open photo viewer at index
   // sizes that currently have stock, in the canonical XS→Free size order
   const availSizes = SIZES.filter((s) => (p.stock?.[s] ?? 0) > 0);
   // all photos for this piece (fall back to the single img field, then none)
@@ -284,9 +625,19 @@ function ProductCard({ p }: { p: Product }) {
         style={{ background: `linear-gradient(160deg, ${p.tones[0]}, ${p.tones[1]})` }}
       >
         {images.length > 1 ? (
-          <PhotoCarousel images={images} alt={p.name} />
+          <PhotoCarousel images={images} alt={p.name} onZoom={(idx) => setZoomAt(idx)} />
         ) : images.length === 1 ? (
-          <Photo src={images[0]} alt={p.name} />
+          <button
+            type="button"
+            className="glu-zoomtap"
+            onClick={() => setZoomAt(0)}
+            aria-label={`Zoom ${p.name}`}
+          >
+            <Photo src={images[0]} alt={p.name} />
+            <span className="glu-zoombtn" aria-hidden="true">
+              <ZoomIcon />
+            </span>
+          </button>
         ) : (
           <Bow color={p.bow} />
         )}
@@ -294,6 +645,14 @@ function ProductCard({ p }: { p: Product }) {
           <span className={`glu-ptag${sold ? " glu-ptag-sold" : ""}`}>{badge}</span>
         )}
       </div>
+      {zoomAt !== null && (
+        <Lightbox
+          images={images}
+          startIndex={zoomAt}
+          alt={p.name}
+          onClose={() => setZoomAt(null)}
+        />
+      )}
       <div className="glu-info">
         {p.exclusive && <span className="glu-lux-tag">Exclusive ✦</span>}
         <h3>{p.name}</h3>
