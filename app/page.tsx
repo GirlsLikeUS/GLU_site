@@ -890,8 +890,6 @@ export default function Home() {
               <h1 className="glu-h1 glu-reveal">
                 Curated western wear, in <span className="glu-shimmer">limited pieces.</span>
               </h1>
-              <p className="glu-lede glu-reveal">
-              </p>
               <div className="glu-cta glu-reveal">
                 <a className="glu-btn" href="#collection">
                   Shop the collection
