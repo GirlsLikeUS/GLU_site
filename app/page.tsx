@@ -12,6 +12,7 @@ import {
   rupees,
   isSoldOut,
   stockBadge,
+  isNew,
   IG_URL,
   type Product,
   type Size,
@@ -21,22 +22,54 @@ import { fetchProducts, supabaseConfigured } from "@/lib/products";
 import "./home.css";
 
 /* Deterministic falling couture — no hydration mismatch */
-const PETALS = [
-  { left: "4%", size: 24, dur: 19, delay: 0, char: "🌸" },
-  { left: "13%", size: 16, dur: 24, delay: 5, char: "✨" },
-  { left: "22%", size: 28, dur: 20, delay: 9, char: "🎀" },
-  { left: "33%", size: 18, dur: 26, delay: 2, char: "💗" },
-  { left: "45%", size: 22, dur: 18, delay: 12, char: "🦋" },
-  { left: "56%", size: 15, dur: 23, delay: 6, char: "✨" },
-  { left: "66%", size: 26, dur: 20, delay: 1, char: "🌸" },
-  { left: "76%", size: 19, dur: 25, delay: 10, char: "🩰" },
-  { left: "86%", size: 17, dur: 21, delay: 4, char: "💗" },
-  { left: "94%", size: 24, dur: 18, delay: 8, char: "🎀" },
+// Falling decor. `kind` picks a bundled Twemoji SVG (consistent on every device — unlike
+// OS emoji, which each platform renders in its own font). `left/size/dur/delay` set the
+// position, scale, fall speed and stagger — kept exactly as the original emoji version.
+type PetalKind = "flower" | "sparkle" | "bow" | "heart" | "butterfly" | "ballet";
+const PETALS: { left: string; size: number; dur: number; delay: number; kind: PetalKind }[] = [
+  { left: "4%", size: 24, dur: 19, delay: 0, kind: "flower" },
+  { left: "13%", size: 16, dur: 24, delay: 5, kind: "sparkle" },
+  { left: "22%", size: 28, dur: 20, delay: 9, kind: "bow" },
+  { left: "33%", size: 18, dur: 26, delay: 2, kind: "heart" },
+  { left: "45%", size: 22, dur: 18, delay: 12, kind: "butterfly" },
+  { left: "56%", size: 15, dur: 23, delay: 6, kind: "sparkle" },
+  { left: "66%", size: 26, dur: 20, delay: 1, kind: "flower" },
+  { left: "76%", size: 19, dur: 25, delay: 10, kind: "ballet" },
+  { left: "86%", size: 17, dur: 21, delay: 4, kind: "heart" },
+  { left: "94%", size: 24, dur: 18, delay: 8, kind: "bow" },
 ];
+
+/** Each falling-decor motif → its bundled Twemoji SVG (in public/decor/). These are the
+    real emoji shapes as vectors, so they look identical on iOS / Android / TV, unlike the
+    OS emoji they replace. Graphics: Twemoji (https://github.com/twitter/twemoji), CC BY 4.0. */
+const DECOR: Record<PetalKind, string> = {
+  flower: "/decor/flower.svg",
+  sparkle: "/decor/sparkle.svg",
+  bow: "/decor/bow.svg",
+  heart: "/decor/heart.svg",
+  butterfly: "/decor/butterfly.svg",
+  ballet: "/decor/ballet.svg",
+};
 
 const WaIcon = () => (
   <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
     <path d="M12 2a9.9 9.9 0 0 0-8.5 15l-1.3 4.8 4.9-1.3A9.9 9.9 0 1 0 12 2zm0 1.8a8.1 8.1 0 0 1 6.9 12.4l-.3.5.8 2.9-3-.8-.5.3A8.1 8.1 0 1 1 12 3.8zm-2.9 3.9c-.2 0-.5.1-.7.4-.3.3-1 .9-1 2.3s1 2.7 1.2 2.9c.1.2 2 3.2 5 4.4 2.4 1 2.9.8 3.5.8.6-.1 1.8-.7 2-1.5.3-.7.3-1.4.2-1.5-.1-.1-.3-.2-.6-.4l-2-1c-.3-.1-.5-.2-.7.1l-.9 1.1c-.2.2-.3.2-.6.1a6.6 6.6 0 0 1-2-1.3 7.4 7.4 0 0 1-1.3-1.7c-.1-.3 0-.4.1-.6l.5-.5c.1-.2.2-.3.3-.5.1-.2 0-.4 0-.5l-.9-2.2c-.2-.6-.5-.5-.7-.5h-.1z" />
+  </svg>
+);
+
+const IgIcon = () => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <rect x="3" y="3" width="18" height="18" rx="5" />
+    <circle cx="12" cy="12" r="4" />
+    <circle cx="17.3" cy="6.7" r="1.1" fill="currentColor" stroke="none" />
   </svg>
 );
 
@@ -606,6 +639,7 @@ function Lightbox({
 function ProductCard({ p }: { p: Product }) {
   const sold = isSoldOut(p); // manual "sold" OR every size at 0
   const badge = stockBadge(p); // "Sold out" | "Limited stock" | null
+  const fresh = isNew(p); // uploaded within the last 7 days → "New" tag
   const [zoomAt, setZoomAt] = useState<number | null>(null); // open photo viewer at index
   // sizes that currently have stock, in the canonical XS→Free size order
   const availSizes = SIZES.filter((s) => (p.stock?.[s] ?? 0) > 0);
@@ -654,7 +688,12 @@ function ProductCard({ p }: { p: Product }) {
         />
       )}
       <div className="glu-info">
-        {p.exclusive && <span className="glu-lux-tag">Exclusive ✦</span>}
+        {(fresh || p.exclusive) && (
+          <div className="glu-tags">
+            {fresh && <span className="glu-new">New</span>}
+            {p.exclusive && <span className="glu-lux-tag">Exclusive ✦</span>}
+          </div>
+        )}
         <h3>{p.name}</h3>
         <p className="glu-meta">{p.fit}</p>
         <p className="glu-desc">{p.desc}</p>
@@ -804,12 +843,14 @@ export default function Home() {
             key={i}
             style={{
               left: p.left,
-              fontSize: `${p.size}px`,
+              width: `${p.size}px`,
+              height: `${p.size}px`,
               animationDuration: `${p.dur}s`,
               animationDelay: `${p.delay}s`,
             }}
           >
-            {p.char}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={DECOR[p.kind]} alt="" />
           </span>
         ))}
       </div>
@@ -1025,19 +1066,30 @@ export default function Home() {
             </a>
           </div>
           <p className="glu-fine">© 2026 Girls Like Us · Chennai · Hand picked by Divyalakshmi</p>
+          <p className="glu-fine glu-credit">
+            Decorative emoji graphics by{" "}
+            <a href="https://github.com/twitter/twemoji" target="_blank" rel="noopener noreferrer">
+              Twemoji
+            </a>
+            , licensed{" "}
+            <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">
+              CC&nbsp;BY&nbsp;4.0
+            </a>
+            .
+          </p>
         </div>
       </footer>
 
-      {/* ---- floating order button ---- */}
+      {/* ---- floating Instagram link ---- */}
       <a
         className="glu-btn glu-float"
-        href={waLink("Hi! I'd like to order from Girls Like Us.")}
+        href={IG_URL}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label="Order on WhatsApp"
+        aria-label="Follow Girls Like Us on Instagram"
       >
-        <WaIcon />
-        <span>Order</span>
+        <IgIcon />
+        <span>Instagram</span>
       </a>
     </div>
   );

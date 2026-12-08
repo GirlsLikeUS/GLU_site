@@ -178,6 +178,157 @@ function Login({ supabase }: { supabase: ReturnType<typeof createClient> }) {
   );
 }
 
+/* ---------------- product search (autocomplete) ---------------- */
+function SearchIcon() {
+  return (
+    <svg
+      className="adm-search-icon"
+      width="17"
+      height="17"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="11" cy="11" r="7" />
+      <line x1="21" y1="21" x2="16.65" y2="16.65" />
+    </svg>
+  );
+}
+
+/**
+ * Search box that filters the product list and offers name autocomplete drawn from the
+ * current inventory. Typing narrows the list live (by name, category or colour); the
+ * dropdown suggests matching piece names — click one (or arrow + Enter) to jump to it.
+ */
+function ProductSearch({
+  products,
+  query,
+  setQuery,
+}: {
+  products: Product[];
+  query: string;
+  setQuery: (v: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(-1);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const q = query.trim().toLowerCase();
+
+  // Up to 6 name suggestions matching what's typed (de-duped by name).
+  const suggestions = useMemo(() => {
+    if (!q) return [];
+    const seen = new Set<string>();
+    const out: Product[] = [];
+    for (const p of products) {
+      const key = p.name.toLowerCase();
+      if (key.includes(q) && !seen.has(key)) {
+        seen.add(key);
+        out.push(p);
+        if (out.length >= 6) break;
+      }
+    }
+    return out;
+  }, [products, q]);
+
+  // Close the dropdown when clicking outside the box.
+  useEffect(() => {
+    const onDoc = (e: MouseEvent) => {
+      if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, []);
+
+  const choose = (name: string) => {
+    setQuery(name);
+    setOpen(false);
+    setActive(-1);
+  };
+
+  const onKey = (e: React.KeyboardEvent) => {
+    if (e.key === "Escape") {
+      setQuery("");
+      setOpen(false);
+      setActive(-1);
+      return;
+    }
+    if (!open || suggestions.length === 0) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setActive((a) => (a + 1) % suggestions.length);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActive((a) => (a <= 0 ? suggestions.length - 1 : a - 1));
+    } else if (e.key === "Enter" && active >= 0 && active < suggestions.length) {
+      e.preventDefault();
+      choose(suggestions[active].name);
+    }
+  };
+
+  return (
+    <div className="adm-search" ref={boxRef}>
+      <SearchIcon />
+      <input
+        className="adm-search-input"
+        type="text"
+        value={query}
+        placeholder="Search by name, category or colour…"
+        onChange={(e) => {
+          setQuery(e.target.value);
+          setOpen(true);
+          setActive(-1);
+        }}
+        onFocus={() => setOpen(true)}
+        onKeyDown={onKey}
+        role="combobox"
+        aria-expanded={open && suggestions.length > 0}
+        aria-autocomplete="list"
+        aria-label="Search products"
+      />
+      {query && (
+        <button
+          type="button"
+          className="adm-search-clear"
+          onClick={() => {
+            setQuery("");
+            setOpen(false);
+            setActive(-1);
+          }}
+          aria-label="Clear search"
+        >
+          ×
+        </button>
+      )}
+      {open && suggestions.length > 0 && (
+        <ul className="adm-search-list" role="listbox">
+          {suggestions.map((p, i) => (
+            <li
+              key={p.id ?? p.name}
+              role="option"
+              aria-selected={i === active}
+              className={"adm-search-opt" + (i === active ? " adm-search-opt-on" : "")}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                choose(p.name);
+              }}
+              onMouseEnter={() => setActive(i)}
+            >
+              <span className="adm-search-opt-name">{p.name}</span>
+              <span className="adm-search-opt-meta">
+                {p.type} · {rupees(p.price)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 /* ---------------- dashboard ---------------- */
 function Dashboard({
   supabase,
@@ -190,6 +341,19 @@ function Dashboard({
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<Product | null>(null);
   const [error, setError] = useState("");
+  const [query, setQuery] = useState("");
+
+  // Live filter: match name, category or any colour (case-insensitive).
+  const q = query.trim().toLowerCase();
+  const filtered = useMemo(() => {
+    if (!q) return products;
+    return products.filter(
+      (p) =>
+        p.name.toLowerCase().includes(q) ||
+        p.type.toLowerCase().includes(q) ||
+        (p.colours ?? []).some((c) => c.toLowerCase().includes(q))
+    );
+  }, [products, q]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -245,15 +409,33 @@ function Dashboard({
         </a>
       </div>
 
+      {!loading && products.length > 0 && (
+        <div className="adm-searchbar">
+          <ProductSearch products={products} query={query} setQuery={setQuery} />
+          <span className="adm-count">
+            {filtered.length === products.length
+              ? `${products.length} ${products.length === 1 ? "piece" : "pieces"}`
+              : `${filtered.length} of ${products.length}`}
+          </span>
+        </div>
+      )}
+
       {error && <p className="adm-error">{error}</p>}
 
       {loading ? (
         <div className="adm-note">Loading products…</div>
       ) : products.length === 0 ? (
         <div className="adm-note">No products yet. Click “Add product” to create the first one.</div>
+      ) : filtered.length === 0 ? (
+        <div className="adm-note">
+          No pieces match “{query}”.{" "}
+          <button type="button" className="adm-inline-clear" onClick={() => setQuery("")}>
+            Clear search
+          </button>
+        </div>
       ) : (
         <ul className="adm-list">
-          {products.map((p) => (
+          {filtered.map((p) => (
             <li className="adm-row" key={p.id}>
               <div
                 className="adm-thumb"

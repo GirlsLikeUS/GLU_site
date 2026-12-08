@@ -78,12 +78,14 @@ the `PRODUCTS` array in `shop-data.ts` is now only the offline fallback seed. `/
 ```
 girlslikeus/
 ├── app/
-│   ├── layout.tsx       # <html>/<body>, metadata, Google Fonts <link>s, Vercel <Analytics /> — shared by ALL pages
+│   ├── layout.tsx       # <html>/<body>, rich SEO metadata + Open Graph/Twitter + schema.org JSON-LD (ClothingStore+WebSite), Google Fonts, Vercel <Analytics /> — shared by ALL pages (see §9)
+│   ├── robots.ts        # generates /robots.txt — allow all, disallow /admin + /soon, points to sitemap (§9)
+│   ├── sitemap.ts       # generates /sitemap.xml — homepage only for now (§9)
 │   ├── page.tsx         # REAL shop homepage (/) — "use client"; loads products from Supabase (seed fallback), hero, collection, filters
 │   ├── home.css         # homepage styles — global CSS, every class `glu-` prefixed (atelier theme + shop layout)
 │   ├── shop-data.ts     # Product TYPE + the FALLBACK seed (PRODUCTS), SWATCH, FILTERS, WhatsApp/Instagram config, waLink()/rupees()
 │   ├── admin/
-│   │   ├── page.tsx     # /admin — "use client" no-code panel: login + add/edit/delete products + photo upload (adm- classes)
+│   │   ├── page.tsx     # /admin — "use client" no-code panel: login + search/autocomplete + add/edit/delete products + photo upload (adm- classes)
 │   │   └── admin.css    # admin styles — global CSS, `adm-` prefixed (atelier glass theme)
 │   ├── soon/page.tsx    # THE coming-soon landing page (/soon) — "use client", all its logic (moved from app/page.tsx)
 │   ├── shop/page.tsx     # real-site Shop (/shop) — scaffold placeholder
@@ -106,7 +108,9 @@ girlslikeus/
 ├── .env.local          # Supabase URL + anon key (GIT-IGNORED; also set these in Vercel)
 ├── public/
 │   ├── GLU_Logo.jpg   # circular pink badge → favicon source only (icon.png/apple-icon.png); no longer shown on the page
-│   └── GLU_Main.png   # coquette wordmark + bow (cream bg) → hero logo BANNER on /soon (multiply) + faint background watermark
+│   ├── GLU_Main.png   # coquette wordmark + bow (cream bg) → hero logo BANNER on /soon (multiply) + faint background watermark; also the Open Graph/Twitter share image (§9)
+│   ├── llms.txt       # AI-discoverability file — plain-text summary of the brand/catalog for LLM answer engines (§9)
+│   └── decor/         # Twemoji SVGs for the homepage falling decor (flower/sparkle/bow/heart/butterfly/ballet) — CC BY 4.0, credited in the footer (§6)
 ├── next.config.ts     # turbopack tailwind loader + experimental flags
 ├── CLAUDE.md          # this file (architecture map)
 ├── README.md          # human-facing intro; points here for architecture
@@ -126,11 +130,13 @@ girlslikeus/
 `fetchProducts()` in `lib/products.ts` (the static `PRODUCTS` seed in `app/shop-data.ts`
 renders instantly as the fallback, then live DB rows replace it — so admin edits appear on
 the next page load with no rebuild). Reuses the coming-soon theme —
-living aurora background, falling petals, glass cards, rose-gold `.glu-shimmer` foil,
+living aurora background, falling decor, glass cards, rose-gold `.glu-shimmer` foil,
 Playfair / Dancing Script / Poppins. Sections top→bottom: sticky glass header → hero
 (medallion = `/GLU_Logo.jpg`) → collection (filter chips + product grid, newest upload
 first, sold items full-colour and sorted last) → styling band → how-to-order → policies list → about
-→ footer → floating WhatsApp button. Product cards show a gradient-tinted panel with a bow
+→ footer → floating Instagram link (`.glu-float`, bottom-right, `IgIcon` + "Instagram",
+links to `IG_URL` = the brand account; was a WhatsApp order button — removed as redundant
+since the page already has many WhatsApp order CTAs). Product cards show a gradient-tinted panel with a bow
 fallback until `img` is set. **To restyle, edit `app/home.css` — never add CSS Modules (gotcha 4).**
 
 ### `app/soon/page.tsx` structure (the coming-soon page)
@@ -203,7 +209,8 @@ when adding animations).
 | **WhatsApp number** | `app/soon/page.tsx` → `href="https://wa.me/"` — **still a placeholder**, needs `wa.me/<countrycode><number>` |
 | Hero logo banner | `.logo-banner`/`.banner-plate`/`.banner-mark`/`.banner-glow`/`.banner-sheen` in `globals.css`; art = `public/GLU_Main.png` (tune crop via `.banner-mark` `aspect-ratio`/`object-position`) |
 | Colors | `:root` vars in `globals.css` |
-| Falling decor | `PETALS` array in `app/soon/page.tsx` |
+| Falling decor (homepage) | `PETALS` array in `app/page.tsx` — each entry has `left/size/dur/delay` (position/speed/stagger) + a `kind` (`flower`/`sparkle`/`bow`/`heart`/`butterfly`/`ballet`, matching the original 🌸✨🎀💗🦋🩰). Each `kind` maps via `DECOR` to a bundled **Twemoji SVG** in `public/decor/*.svg`, rendered as `<img>` — NOT OS emoji, so they look identical on iOS/Android/TV. Add a kind → add a `DECOR` entry + drop its SVG in `public/decor/`. Sized via the span's inline `width/height` (`.glu-petals span img { width:100%;height:100% }`). **Attribution:** Twemoji is CC BY 4.0 — the credit line (`.glu-credit`) in the footer must stay. |
+| Falling decor (coming-soon) | `PETALS` array in `app/soon/page.tsx` (still emoji; `/soon` is parked) |
 | Stitching speed/shape | `.seam` block in `globals.css` (`@keyframes stitch` duration, `offset-path`) + matching `d="..."` paths in `app/soon/page.tsx` (keep the 3 path strings identical) |
 | Products (add/edit/sold/price/sizes/photos) | **the `/admin` panel** (no code) — writes to Supabase. The `PRODUCTS` seed in `shop-data.ts` is only the offline fallback. `SWATCH` still maps colour-name → dot colour on the homepage. |
 | **WhatsApp number** | `app/shop-data.ts` → `WHATSAPP_NUMBER` — set to `916383929959`. `waLink()` needs 10–15 digits, country code first, no `+`. |
@@ -254,6 +261,12 @@ After any change, run `npm run build` to confirm it compiles, then update this f
   `app/home.css`: gold border, warm background, gold glow, a faint light-sweep shimmer) plus
   a shimmering gold "Exclusive" label in the info area (`.glu-lux-tag`) — NOT a badge on the
   photo (so nothing overlaps the product shot; the photo carries only the single stock badge).
+  **New tag:** a piece uploaded within the last **7 days** (`NEW_FOR_DAYS`) shows a pink
+  "New" pill (`.glu-new`). It carries the DB `created_at` through `ProductRow.created_at` →
+  `rowToProduct` → `Product.createdAt`, and `isNew()` (both in `app/shop-data.ts`) does the
+  date math. The pill sits in a `.glu-tags` row at the top of the info area, beside the
+  Exclusive label when both apply — **never on the photo** (same reason as Exclusive). The
+  static seed has no `createdAt`, so seed cards are never "New".
   **Sizes & stock:** sizes are fixed — `XS, S, M, L, XL, Free size` (`Size`/`SIZES`).
   `stock` is a jsonb map of quantity per size; the admin edits per-size quantities, writes
   `stock`, and derives `sizes[]` (sizes with qty > 0). The homepage **size filter**
@@ -297,6 +310,12 @@ After any change, run `npm run build` to confirm it compiles, then update this f
 2. `/admin` (`app/admin/page.tsx`, one client component): `signInWithPassword` → list
    products → add/edit via a modal form → photos upload straight to Storage (public URL
    stored in `images[]`) → `insert`/`update`/`delete` on the table → reload list.
+   - **Search/autocomplete (`ProductSearch` in `app/admin/page.tsx`, styled `.adm-search*`):**
+     a pill search box above the list (shown once there are products). Typing filters the
+     list live by **name, category or colour** (`filtered` memo in `Dashboard`), and a
+     dropdown suggests up to 6 matching piece names — click or arrow-key + Enter to jump to
+     one, Esc or the × to clear. A `N of M` count sits beside it. Client-side only (filters
+     the already-loaded `products` array; no extra DB query).
 
 ### Setup / ops
 - One-time per environment: run `supabase/schema.sql` in the Supabase SQL Editor, create
@@ -325,3 +344,39 @@ After any change, run `npm run build` to confirm it compiles, then update this f
   `sort_order` desc), with sold-out pieces kept last by the homepage's stable sort. There is
   still no manual drag-to-reorder in the admin — that's a possible future option if the owner
   wants to hand-pick which pieces lead.
+
+---
+
+## 9. SEO & AI discoverability (GEO)
+
+Goal: rank on Google AND be understood/recommended by AI answer engines (ChatGPT,
+Perplexity, Google AI, Claude) for queries like "women's western wear Chennai", "party
+wear dresses", "latest dresses India". Canonical origin is **`https://www.girlslikeus.in`**
+(the `SITE` const, repeated in `layout.tsx`, `robots.ts`, `sitemap.ts`).
+
+- **Metadata (`app/layout.tsx`, `export const metadata`):** `metadataBase`, a title
+  template (`"%s | Girls Like Us"`), keyword-rich description + `keywords`, `openGraph`
+  (type website, locale `en_IN`, share image `/GLU_Main.png`), `twitter` (summary_large_image),
+  `robots` (index/follow + googleBot max-image-preview large), and `alternates.canonical`.
+  Favicons are still the auto-detected `app/icon.png` / `app/apple-icon.png`.
+- **Structured data (JSON-LD, `app/layout.tsx` → `jsonLd`):** a `@graph` of a
+  **`ClothingStore`** (name, description, Chennai/Tamil Nadu/IN address, logo, price range,
+  WhatsApp `contactPoint`, `sameAs` Instagram + wa.me) and a **`WebSite`**. Rendered
+  server-side in `<head>` via `dangerouslySetInnerHTML`, so it's in the prerendered HTML
+  even though the homepage is `"use client"`. This is the single biggest lever for both
+  Google rich results and AI understanding. **Keep the business facts here in sync with
+  `app/shop-data.ts` (WhatsApp number, Instagram) and reality.**
+- **`app/robots.ts` → `/robots.txt`:** allows everything (AI crawlers included — we WANT
+  them), disallows `/admin` and `/soon`, points to the sitemap.
+- **`app/sitemap.ts` → `/sitemap.xml`:** homepage only. `/shop` and `/about` are thin
+  placeholders — add them here once they have real content (listing thin pages can hurt).
+  It's a dynamic route (`ƒ`) because it stamps `lastModified` with `new Date()`.
+- **`public/llms.txt`:** the AI-discoverability file — a plain-text/markdown summary of the
+  brand, what's sold, categories, price range (₹895–₹2,599), how to order (WhatsApp), and
+  contact. Served at `/llms.txt`. Update it when the catalogue or contact details change.
+
+**Not yet done (good follow-ups):** per-product `Product`/`ItemList` JSON-LD with live
+prices + availability (needs the catalogue server-rendered — the homepage currently fetches
+products client-side, which crawlers may not execute); richer on-page `<h1>`/alt text; a
+`BreadcrumbList`; and a real street address + geo on the `ClothingStore` if the owner wants
+a Google Business/Maps presence.

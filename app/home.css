@@ -92,12 +92,14 @@
 .glu-petals span {
   position: absolute;
   top: -8%;
+  display: block;
   opacity: 0;
   filter: drop-shadow(0 4px 6px rgba(182, 61, 98, 0.18));
   animation-name: gluFall;
   animation-timing-function: linear;
   animation-iteration-count: infinite;
 }
+.glu-petals span svg, .glu-petals span img { width: 100%; height: 100%; display: block; }
 @keyframes gluFall {
   0% { transform: translateY(-10vh) rotate(0deg); opacity: 0; }
   10% { opacity: 0.8; }
@@ -523,6 +525,23 @@
   .glu-lux-tag { animation: none; color: #a07a2e; -webkit-text-fill-color: #a07a2e; }
 }
 
+/* ---- "New" + "Exclusive" tag row — lives in the info area, above the name, so it
+   never covers the photo/model. Sits side-by-side when a piece is both new and exclusive. */
+.glu-tags { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 1px; }
+.glu-new {
+  font-family: "Poppins", sans-serif;
+  font-size: 0.6rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #fff;
+  background: linear-gradient(120deg, var(--raspberry, #c04a6e), var(--raspberry-deep, #a02e52));
+  border-radius: 999px;
+  padding: 3px 9px;
+  line-height: 1;
+  box-shadow: 0 4px 10px -4px rgba(160, 46, 82, 0.55);
+}
+
 .glu-photo { position: relative; aspect-ratio: 4 / 5; display: grid; place-items: center; overflow: hidden; }
 .glu-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 /* optimized photos fade in over the card gradient (no blank flash) */
@@ -854,6 +873,8 @@
 .glu-foot { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; }
 .glu-links { display: flex; flex-wrap: wrap; gap: 12px; }
 .glu-fine { font-size: 0.78rem; color: #a97d8c; margin: 6px 0 0; }
+.glu-credit { font-size: 0.68rem; opacity: 0.8; margin-top: 3px; }
+.glu-credit a { color: inherit; text-decoration: underline; }
 
 /* ===== floating order button ===== */
 .glu-float {

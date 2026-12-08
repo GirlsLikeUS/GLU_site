@@ -38,6 +38,8 @@ export type Product = {
   img: string;
   /** all photo URLs (Supabase Storage); the card shows img = images[0] */
   images?: string[];
+  /** ISO upload timestamp from the DB (absent on the static seed); drives the "New" tag */
+  createdAt?: string;
   desc: string;
 };
 
@@ -142,3 +144,14 @@ export function stockBadge(
 }
 
 export const IG_URL = "https://instagram.com/" + INSTAGRAM;
+
+/** How many days a freshly-uploaded piece shows the "New" tag. */
+export const NEW_FOR_DAYS = 7;
+
+/** True when the piece was uploaded within the last NEW_FOR_DAYS days. */
+export function isNew(p: { createdAt?: string }): boolean {
+  if (!p.createdAt) return false;
+  const t = Date.parse(p.createdAt);
+  if (Number.isNaN(t)) return false;
+  return Date.now() - t <= NEW_FOR_DAYS * 24 * 60 * 60 * 1000;
+}

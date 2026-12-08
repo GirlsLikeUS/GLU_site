@@ -23,6 +23,7 @@ export type ProductRow = {
   tone_a: string;
   tone_b: string;
   sort_order: number;
+  created_at: string;
 };
 
 const DEFAULT_BOW = "#7A2E48";
@@ -45,6 +46,7 @@ export function rowToProduct(r: ProductRow): Product {
     bow: DEFAULT_BOW,
     img: images[0] || "",
     images,
+    createdAt: r.created_at,
     desc: r.description ?? "",
   };
 }
