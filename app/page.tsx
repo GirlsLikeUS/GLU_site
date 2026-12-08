@@ -891,8 +891,6 @@ export default function Home() {
                 Curated western wear, in <span className="glu-shimmer">limited pieces.</span>
               </h1>
               <p className="glu-lede glu-reveal">
-                A small collection of dresses, shirts and sets, hand-picked and
-                wrapped like a gift. Message us on WhatsApp to order.
               </p>
               <div className="glu-cta glu-reveal">
                 <a className="glu-btn" href="#collection">
