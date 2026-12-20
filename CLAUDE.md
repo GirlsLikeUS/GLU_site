@@ -81,7 +81,8 @@ girlslikeus/
 │   ├── layout.tsx       # <html>/<body>, rich SEO metadata + Open Graph/Twitter + schema.org JSON-LD (ClothingStore+WebSite), Google Fonts, Vercel <Analytics /> — shared by ALL pages (see §9)
 │   ├── robots.ts        # generates /robots.txt — allow all, disallow /admin + /soon, points to sitemap (§9)
 │   ├── sitemap.ts       # generates /sitemap.xml — homepage only for now (§9)
-│   ├── page.tsx         # REAL shop homepage (/) — "use client"; loads products from Supabase (seed fallback), hero, collection, filters
+│   ├── page.tsx         # shop homepage (/) — SERVER component; awaits getInitialProducts() (cached) and renders <HomeClient>
+│   ├── home-client.tsx  # the homepage CLIENT UI ("use client") — hero, collection, filters, carousel, zoom; takes initialProducts, refreshes from Supabase on mount
 │   ├── home.css         # homepage styles — global CSS, every class `glu-` prefixed (atelier theme + shop layout)
 │   ├── shop-data.ts     # Product TYPE + the FALLBACK seed (PRODUCTS), SWATCH, FILTERS, WhatsApp/Instagram config, waLink()/rupees()
 │   ├── admin/
@@ -95,6 +96,7 @@ girlslikeus/
 │   └── apple-icon.png   # iOS home-screen icon (180²) — generated from public/GLU_Logo.jpg
 ├── lib/
 │   ├── products.ts      # rowToProduct() mapper + fetchProducts() + supabaseConfigured() (DB row → homepage Product)
+│   ├── products-server.ts # getInitialProducts(): cached ("use cache" + cacheLife "minutes") server fetch for the homepage shell; plain anon client (no cookies), 4s timeout → seed fallback
 │   └── supabase/
 │       ├── server.ts    # createClient() for Server Components/actions (cookies); isSupabaseConfigured()
 │       └── browser.ts   # createClient() for Client Components (homepage fetch + admin writes/uploads)
@@ -124,12 +126,17 @@ girlslikeus/
 
 ## 4. Pages
 
-### `app/page.tsx` — the real shop homepage (`/`)
-`"use client"` (mouse parallax + filter state + reveal-on-scroll). Styles in `app/home.css`
-(global, `glu-` prefixed). **Products load from Supabase at runtime** via
-`fetchProducts()` in `lib/products.ts` (the static `PRODUCTS` seed in `app/shop-data.ts`
-renders instantly as the fallback, then live DB rows replace it — so admin edits appear on
-the next page load with no rebuild). Reuses the coming-soon theme —
+### `app/page.tsx` (+ `app/home-client.tsx`) — the real shop homepage (`/`)
+**`page.tsx` is a SERVER component**: it awaits `getInitialProducts()` (cached — see
+`lib/products-server.ts`) and renders `<HomeClient initialProducts={…}>`. So the product
+collection is baked into the **static HTML shell** (route `○ Static`, revalidate 1m): fast
+LCP (images start loading immediately, no client round-trip) and a catalogue crawlers / AI
+can read. **`home-client.tsx` is the client UI** (`"use client"` — mouse parallax + filter
+state + reveal-on-scroll), styled by `app/home.css` (global, `glu-` prefixed). It renders
+`initialProducts` immediately and **refreshes from Supabase on mount** (`fetchProducts()` in
+`lib/products.ts`) so admin edits appear right away; on failure it keeps the server list.
+The static `PRODUCTS` seed in `app/shop-data.ts` is the fallback when Supabase isn't
+configured or a fetch fails. Reuses the coming-soon theme —
 living aurora background, falling decor, glass cards, rose-gold `.glu-shimmer` foil,
 Playfair / Dancing Script / Poppins. Sections top→bottom: sticky glass header → hero
 (medallion = `/GLU_Logo.jpg`) → collection (filter chips + product grid, newest upload
@@ -264,7 +271,9 @@ After any change, run `npm run build` to confirm it compiles, then update this f
   **New tag:** a piece uploaded within the last **7 days** (`NEW_FOR_DAYS`) shows a pink
   "New" pill (`.glu-new`). It carries the DB `created_at` through `ProductRow.created_at` →
   `rowToProduct` → `Product.createdAt`, and `isNew()` (both in `app/shop-data.ts`) does the
-  date math. The pill sits in a `.glu-tags` row at the top of the info area, beside the
+  date math. **`isNew` is evaluated on the client after mount** (a `useState`+`useEffect` in
+  `ProductCard`), never during prerender — Cache Components forbids `Date.now()` in the static
+  shell, so the pill appears just after hydration. The pill sits in a `.glu-tags` row at the top of the info area, beside the
   Exclusive label when both apply — **never on the photo** (same reason as Exclusive). The
   static seed has no `createdAt`, so seed cards are never "New".
   **Sizes & stock:** sizes are fixed — `XS, S, M, L, XL, Free size` (`Size`/`SIZES`).
@@ -301,12 +310,12 @@ After any change, run `npm run build` to confirm it compiles, then update this f
   use but nothing reads products server-side yet.
 
 ### Data flow
-1. Homepage (`app/page.tsx`): when Supabase is configured the DB is the single source of
-   truth — initial state is `[]`, `useEffect` → `fetchProducts()` (`lib/products.ts`) sets
-   the rows **as-is, empty included** (an empty table shows an empty rack + "coming soon"
-   message, not the demo seed). The static `PRODUCTS` seed is used ONLY when Supabase isn't
-   configured, or the fetch throws (network / grants). A `loading` flag shows "Loading…"
-   until the first fetch settles.
+1. Homepage: `page.tsx` (server) awaits `getInitialProducts()` (`lib/products-server.ts`,
+   cached) → the product list is server-rendered into the static shell. `home-client.tsx`
+   receives it as `initialProducts` and, when Supabase is configured, re-fetches via
+   `fetchProducts()` (`lib/products.ts`) on mount to pick up fresh edits (empty table →
+   empty rack; on error it keeps the server list). There is no "Loading…" first paint any
+   more — products are in the initial HTML.
 2. `/admin` (`app/admin/page.tsx`, one client component): `signInWithPassword` → list
    products → add/edit via a modal form → photos upload straight to Storage (public URL
    stored in `images[]`) → `insert`/`update`/`delete` on the table → reload list.
@@ -375,8 +384,34 @@ wear dresses", "latest dresses India". Canonical origin is **`https://www.girlsl
   brand, what's sold, categories, price range (₹895–₹2,599), how to order (WhatsApp), and
   contact. Served at `/llms.txt`. Update it when the catalogue or contact details change.
 
+---
+
+## 10. Performance & security headers
+
+- **Homepage is server-rendered + statically cached.** `page.tsx` (server) awaits the
+  cached `getInitialProducts()` (`lib/products-server.ts`, `"use cache"` + `cacheLife("minutes")`),
+  so `/` builds as `○ Static` (revalidate 1m / expire 1h) with products in the HTML. The
+  client refresh in `home-client.tsx` keeps the list live. This fixed the old client-fetch
+  LCP (products + images only loaded after hydration — first paint was "Loading the
+  collection…"). The cached fetch uses a **plain anon client (no cookies — forbidden in
+  `use cache`)** with a **4s timeout → seed fallback**, so a slow/unreachable DB can't hang a
+  build/prerender.
+- **Images** were already optimized via `next/image` (§8) — AVIF/WebP, resized to display
+  size, CDN-cached. The first product card's photo gets `priority` (LCP); the rest lazy-load.
+  `Photo`/`PhotoCarousel`/`ProductCard` take an optional `priority` prop; the grid passes it
+  to card index 0. (The "1.87 MB JPEG" seen in an audit was the Supabase Storage *original*,
+  not what the page serves.)
+- **Security headers** (`next.config.ts` → `async headers()`), on every route (`/:path*`):
+  `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`,
+  `Referrer-Policy: strict-origin-when-cross-origin`,
+  `Permissions-Policy: camera=(), microphone=(), geolocation=()`,
+  `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload`.
+  **No CSP yet** — a strict Content-Security-Policy is a careful follow-up (must allow
+  Supabase storage, Google Fonts, Vercel analytics, wa.me, instagram.com).
+- **Still open (optional):** trim Google-font weights / adopt `next/font` self-hosting;
+  smaller `favicon.ico` + `manifest.webmanifest`; per-product JSON-LD (§9).
+
 **Not yet done (good follow-ups):** per-product `Product`/`ItemList` JSON-LD with live
-prices + availability (needs the catalogue server-rendered — the homepage currently fetches
-products client-side, which crawlers may not execute); richer on-page `<h1>`/alt text; a
-`BreadcrumbList`; and a real street address + geo on the `ClothingStore` if the owner wants
-a Google Business/Maps presence.
+prices + availability — **now unblocked**, since the catalogue is server-rendered (§4 / §10);
+richer on-page `<h1>`/alt text; a `BreadcrumbList`; and a real street address + geo on the
+`ClothingStore` if the owner wants a Google Business/Maps presence.

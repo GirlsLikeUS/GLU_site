@@ -13,6 +13,24 @@ const supabaseHost = (() => {
 const nextConfig: NextConfig = {
   /* config options here */
   devIndicators: false, // hide the on-screen Next.js dev indicator ("N" button)
+  // Security headers on every response (safe set — no CSP yet; see CLAUDE.md §10).
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+          {
+            key: "Strict-Transport-Security",
+            value: "max-age=63072000; includeSubDomains; preload",
+          },
+        ],
+      },
+    ];
+  },
   images: {
     // modern formats; next/image resizes to the display size and Vercel's CDN caches the result
     formats: ["image/avif", "image/webp"],
