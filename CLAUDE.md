@@ -333,12 +333,11 @@ After any change, run `npm run build` to confirm it compiles, then update this f
 - **The admin page is safe to ship** — unauthenticated visitors only ever see the login
   screen, and RLS blocks writes without a session. No separate route-guard/middleware is
   needed (protection is client-side gate + server-side RLS).
-- **Product photos use `next/image`** (the `Photo` component in `app/page.tsx`): `fill` +
-  `sizes`, `quality={82}`, AVIF/WebP, lazy-load, CDN-cached; fades in over the card gradient
-  (`.glu-img`/`.glu-img-in`). `next.config.ts` → `images.remotePatterns` allow-lists the
-  Supabase Storage host (derived from `NEXT_PUBLIC_SUPABASE_URL`) and sets `qualities:[75,82,90]`
-  (cards render at 82, the zoom viewer at 90). Any quality passed to `next/image` must be listed
-  here or the build fails.
+- **Product photos use `next/image`** (the `Photo` component in `app/home-client.tsx`): `fill` +
+  `sizes`, `quality={82}`, lazy-load; fades in over the card gradient (`.glu-img`/`.glu-img-in`).
+  **Images are served through a custom loader → wsrv.nl, NOT Vercel's optimizer — see §10**
+  (Vercel's quota was exhausted). The `images.remotePatterns`/`formats`/`qualities` keys in
+  `next.config.ts` are now unused.
   Admin thumbnails are still plain `<img>` (internal, low traffic). The logo in `public/` is
   a plain `<img>`. Originals in Storage are never downscaled.
 
@@ -396,11 +395,20 @@ wear dresses", "latest dresses India". Canonical origin is **`https://www.girlsl
   collection…"). The cached fetch uses a **plain anon client (no cookies — forbidden in
   `use cache`)** with a **4s timeout → seed fallback**, so a slow/unreachable DB can't hang a
   build/prerender.
-- **Images** were already optimized via `next/image` (§8) — AVIF/WebP, resized to display
-  size, CDN-cached. The first product card's photo gets `priority` (LCP); the rest lazy-load.
-  `Photo`/`PhotoCarousel`/`ProductCard` take an optional `priority` prop; the grid passes it
-  to card index 0. (The "1.87 MB JPEG" seen in an audit was the Supabase Storage *original*,
-  not what the page serves.)
+- **Product images go through a CUSTOM loader → wsrv.nl (free image CDN), NOT Vercel's
+  optimizer.** `next.config.ts` sets `images.loader: "custom"` + `loaderFile: "./image-loader.ts"`;
+  the loader (`image-loader.ts`) rewrites each Supabase photo URL to
+  `https://wsrv.nl/?url=…&w=<width>&q=<q>&output=webp&we` → resize + WebP, ~16 KB from the
+  1–2.5 MB originals. **Why:** Vercel's metered Image Optimization quota was exhausted
+  (`402 OPTIMIZED_IMAGE_REQUEST_PAYMENT_REQUIRED` → blank photos on the LIVE site, Dec 2026).
+  wsrv is free + unmetered. **Trade-offs:** a third-party image CDN (public product photos
+  only) + a one-time cold-cache lag the first time each image is requested. The
+  `images.formats`/`remotePatterns`/`qualities` keys are now unused (the custom loader
+  bypasses the optimizer). The first product card's photo still gets `priority` (LCP); the
+  rest lazy-load (`Photo`/`PhotoCarousel`/`ProductCard` take an optional `priority` prop).
+- **Originals are large** (median ~1.4 MB, up to 2.5 MB). The real follow-up is to shrink
+  them at upload (admin) + a one-time pass over existing photos — then the third-party CDN
+  could be dropped. (The "1.87 MB JPEG" an audit flagged was the Supabase original.)
 - **Security headers** (`next.config.ts` → `async headers()`), on every route (`/:path*`):
   `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`,
   `Referrer-Policy: strict-origin-when-cross-origin`,
