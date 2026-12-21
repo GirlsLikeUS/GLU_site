@@ -32,6 +32,11 @@ const nextConfig: NextConfig = {
     ];
   },
   images: {
+    // Product photos are served through a custom loader (image-loader.ts -> wsrv.nl),
+    // NOT Vercel's metered optimizer (its monthly quota was exhausted -> 402 and blank
+    // photos). The formats/remotePatterns below are unused while the loader is custom.
+    loader: "custom",
+    loaderFile: "./image-loader.ts",
     // modern formats; next/image resizes to the display size and Vercel's CDN caches the result
     formats: ["image/avif", "image/webp"],
     qualities: [75, 82, 90], // allowed levels: cards at 82, the zoom viewer at 90
